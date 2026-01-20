@@ -5,6 +5,15 @@ let gfx;
 
 const labels = ["neutral", "happy", "angry", "sad", "disgusted", "surprised", "fearful"];
 
+// Toggle: mirror the camera (selfie-style)
+const MIRROR_CAMERA = true;
+
+// Performance tuning
+let isMobile = false;
+let detectIntervalMs = 200;
+let duotoneEveryNFrames = 1;
+
+// Video draw transform (cover, centred)
 let drawScale = 1;
 let drawOffX = 0;
 let drawOffY = 0;
@@ -12,14 +21,32 @@ let drawOffY = 0;
 function setup() {
   createCanvas(windowWidth, windowHeight);
   pixelDensity(1);
+  textFont("Courier New");
+
+  isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  // Mobile optimisation
+  if (isMobile) {
+    detectIntervalMs = 350;      // slower detection loop, lighter CPU
+    duotoneEveryNFrames = 2;     // update duotone every 2nd frame
+  }
+
+  // Choose camera resolution based on screen size
+  const useSmallCam = Math.min(windowWidth, windowHeight) < 700;
+  const camW = useSmallCam ? 320 : 640;
+  const camH = useSmallCam ? 240 : 480;
 
   video = createCapture({
-    video: { width: 640, height: 480 }
+    video: {
+      width: { ideal: camW },
+      height: { ideal: camH },
+      facingMode: "user"
+    },
+    audio: false
   });
-  video.size(640, 480);
-  video.hide();
 
-  textFont("Courier New");
+  video.size(camW, camH);
+  video.hide();
 
   gfx = createGraphics(video.width, video.height);
   gfx.pixelDensity(1);
@@ -43,14 +70,15 @@ function detectFaces() {
   faceapi.detect((err, result) => {
     if (err) {
       console.error(err);
+      setTimeout(detectFaces, detectIntervalMs);
       return;
     }
     detections = result || [];
-    setTimeout(detectFaces, 200);
+    setTimeout(detectFaces, detectIntervalMs);
   });
 }
 
-// Compute a centre-cropped, aspect-preserving transform (like CSS background-size: cover)
+// Centre-cropped, aspect-preserving transform (like background-size: cover)
 function updateVideoTransform() {
   const vw = video.width;
   const vh = video.height;
@@ -70,20 +98,38 @@ function toScreenY(y) {
   return drawOffY + y * drawScale;
 }
 
+// If camera is mirrored, convert video-space X to mirrored video-space X
+function mirrorX(x) {
+  return video.width - x;
+}
+
 function draw() {
   background(0);
 
-  drawDuotoneVideo();
-  image(gfx, drawOffX, drawOffY, video.width * drawScale, video.height * drawScale);
+  // Only do the expensive duotone pixel pass every N frames (mobile speed-up)
+  if (frameCount % duotoneEveryNFrames === 0) {
+    drawDuotoneVideo();
+  }
+
+  // Draw the video to canvas with "cover" scaling, centred, optionally mirrored
+  push();
+  translate(drawOffX, drawOffY);
+  scale(drawScale, drawScale);
+
+  if (MIRROR_CAMERA) {
+    translate(video.width, 0);
+    scale(-1, 1);
+  }
+
+  image(gfx, 0, 0);
+  pop();
 
   if (detections.length > 0) {
     drawFaceBoxes();
     drawLandmarks();
 
-    // Face 1: bottom-left, left-aligned
+    // Text blocks: face 1 bottom-left, face 2 bottom-right
     drawExpressionsForFace(0, "left");
-
-    // Face 2: bottom-right, right-aligned (only if present)
     if (detections.length > 1) drawExpressionsForFace(1, "right");
   }
 }
@@ -123,8 +169,14 @@ function drawFaceBoxes() {
     strokeWeight(2);
     noFill();
 
+    // Mirror boxes if camera is mirrored
+    let bx = _x;
+    if (MIRROR_CAMERA) {
+      bx = video.width - _x - _width;
+    }
+
     rect(
-      toScreenX(_x),
+      toScreenX(bx),
       toScreenY(_y),
       _width * drawScale,
       _height * drawScale
@@ -140,7 +192,10 @@ function drawLandmarks() {
     strokeWeight(2);
 
     for (let pt of points) {
-      point(toScreenX(pt._x), toScreenY(pt._y));
+      let lx = pt._x;
+      if (MIRROR_CAMERA) lx = mirrorX(lx);
+
+      point(toScreenX(lx), toScreenY(pt._y));
     }
   }
 }
@@ -152,37 +207,35 @@ function drawExpressionsForFace(faceIndex, alignSide) {
   const expr = det.expressions || {};
 
   const margin = 20;
-  const lineH = 28;
+  const lineH = 26;
 
-  textSize(22);
+  // Scale text a bit for small screens so it stays readable
+  const baseSize = Math.min(width, height) < 500 ? 18 : 22;
+  textSize(baseSize);
+
   noStroke();
   fill(255);
 
+  const blockH = (labels.length + 2) * lineH; // title + lines
+
   let x, y;
+  y = height - margin - blockH;
+
   if (alignSide === "left") {
     textAlign(LEFT, TOP);
     x = margin;
-    y = height - margin - (lineH * (labels.length + 2)); // title + blank + 7 lines
-    text(`FACE ${faceIndex + 1}`, x, y);
-    y += lineH + 8;
-
-    for (let i = 0; i < labels.length; i++) {
-      const key = labels[i];
-      const val = expr[key] ?? 0;
-      text(`${key}: ${nf(val * 100, 2, 2)}%`, x, y + i * lineH);
-    }
   } else {
     textAlign(RIGHT, TOP);
     x = width - margin;
-    y = height - margin - (lineH * (labels.length + 2));
-    text(`FACE ${faceIndex + 1}`, x, y);
-    y += lineH + 8;
+  }
 
-    for (let i = 0; i < labels.length; i++) {
-      const key = labels[i];
-      const val = expr[key] ?? 0;
-      text(`${key}: ${nf(val * 100, 2, 2)}%`, x, y + i * lineH);
-    }
+  text(`FACE ${faceIndex + 1}`, x, y);
+  y += lineH + 6;
+
+  for (let i = 0; i < labels.length; i++) {
+    const key = labels[i];
+    const val = expr[key] ?? 0;
+    text(`${key}: ${nf(val * 100, 2, 2)}%`, x, y + i * lineH);
   }
 }
 
