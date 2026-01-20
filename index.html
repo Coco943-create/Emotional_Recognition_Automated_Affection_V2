@@ -1,18 +1,40 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
 
-<head>
-  <meta charset="UTF-8">
-  <title>face-api</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.1.9/p5.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.1.9/addons/p5.sound.js"></script>
-  <script src="https://cdn.jsdelivr.net/gh/ml5js/Intro-ML-Arts-IMA@ml5-build-10-7-19/ml5_build/ml5.min.js"></script>
-  <link rel="stylesheet" type="text/css" href="style.css">
-  <meta charset="utf-8" />
-</head>
+    <title>face-api</title>
 
-<body>
-  <script src="sketch.js"></script>
-</body>
+    <!-- Mobile / desktop auto-redirect -->
+    <script>
+      (function () {
+        const isMobile =
+          /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+          (navigator.maxTouchPoints > 1 && window.innerWidth < 900);
 
+        const onMobilePage = /mobile\.html(\?|#|$)/i.test(location.pathname);
+
+        if (isMobile && !onMobilePage) {
+          const suffix = (location.search || "") + (location.hash || "");
+          location.replace("mobile.html" + suffix);
+        }
+      })();
+    </script>
+
+    <!-- Required for mobile scaling -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="style.css" />
+
+    <!-- Libraries (LOCAL, STABLE) -->
+    <script src="p5.js"></script>
+    <script src="p5.sound.js"></script>
+    <script src="ml5.min.js"></script>
+  </head>
+
+  <body>
+    <!-- Your desktop sketch -->
+    <script src="sketch.js"></script>
+  </body>
 </html>
